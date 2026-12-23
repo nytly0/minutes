@@ -13,8 +13,7 @@ APP_DIR = Path(__file__).resolve().parent
 load_dotenv(APP_DIR / ".env")
 
 base_prompt_path = APP_DIR / "base.txt"
-if not base_prompt_path.is_file():
-    base_prompt_path = APP_DIR / "base.example.txt"
+
 BASE_SYSTEM = base_prompt_path.read_text(encoding="utf-8").strip()
 
 client = OpenAI(
@@ -103,6 +102,7 @@ if __name__ == "__main__":
             if text.lower() == "exit":
                 break
             t = time.time()
+            speak("let me think..")
             a = think(text)
             print(f"LLM: {time.time() - t:.1f}s")
             print(f"{NAME}:", a)

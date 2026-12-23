@@ -6,16 +6,17 @@ from wake import MIC, wait_for_wake
 
 RATE = 16000
 FRAME_SAMPLES = 1280
-COMMAND_TIMEOUT_SECONDS = 10
-SILENCE_SECONDS = 0.7
-MAX_COMMAND_SECONDS = 15
+COMMAND_TIMEOUT_SECONDS = 2
+SILENCE_SECONDS = 0.2
+MAX_COMMAND_SECONDS = 3
 
-whisper_model = WhisperModel("base", device="cpu", compute_type="int8")
+whisper_model = WhisperModel("small.en", device="cpu", compute_type="int8")
 
 
 def _record_command(stream):
     frames = []
-    elapsed_samples = 0
+    wait_samples = 0
+    command_samples = 0
     speech_samples = 0
     silence_samples = 0
     speech_started = False
@@ -27,16 +28,19 @@ def _record_command(stream):
 
         audio = chunk[:, 0].copy()
         chunk_samples = len(audio)
-        elapsed_samples += chunk_samples
         level = float(np.sqrt(np.mean(audio.astype(np.float32) ** 2))) / 32768
         is_speech = level >= 0.01
 
         if is_speech:
+            if not speech_started:
+                command_samples = 0
             speech_started = True
+            command_samples += chunk_samples
             speech_samples += chunk_samples
             silence_samples = 0
             frames.append(audio)
         elif speech_started:
+            command_samples += chunk_samples
             frames.append(audio)
             silence_samples += chunk_samples
             if silence_samples >= RATE * SILENCE_SECONDS:
@@ -46,10 +50,12 @@ def _record_command(stream):
                 speech_samples = 0
                 silence_samples = 0
                 speech_started = False
+        else:
+            wait_samples += chunk_samples
 
-        if speech_started and elapsed_samples >= RATE * MAX_COMMAND_SECONDS:
+        if speech_started and command_samples >= RATE * MAX_COMMAND_SECONDS:
             return np.concatenate(frames)
-        if not speech_started and elapsed_samples >= RATE * COMMAND_TIMEOUT_SECONDS:
+        if not speech_started and wait_samples >= RATE * COMMAND_TIMEOUT_SECONDS:
             return None
 
 
@@ -58,8 +64,9 @@ def _transcribe(audio):
     segments, _ = whisper_model.transcribe(
         audio_float,
         language="en",
-        beam_size=5,
-        vad_filter=True,
+        beam_size=1,
+        condition_on_previous_text=False,
+        without_timestamps=True,
         initial_prompt="Tick Tock, Miss Minutes, Loki, Marvel, Kaju, Dhairy, Diodes.",
     )
     return " ".join(segment.text for segment in segments).strip()
@@ -67,19 +74,26 @@ def _transcribe(audio):
 
 WAKE_WORD_CONFIRMATIONS = [
     "Yes?",
-    "I'm listening.",
-    "What can I do for you?",
-    "How can I help?",
     "Yes, what is it?",
 ]
 
+convo = False
+CONVERSATION_END_PHRASES = {"goodbye", "stop listening", "end conversation"}
+
 
 def listen():
+    global convo
+
     while True:
-        print("Waiting for 'Hey Jarvis'...")
-        wait_for_wake()
-        print("Wake word detected. Speak your command.")
-        speak(np.random.choice(WAKE_WORD_CONFIRMATIONS))
+        if not convo:
+            print("Waiting for 'Hey Jarvis'...")
+            wait_for_wake()
+            print("Wake word detected. Speak your command.")
+            convo = True
+            speak(np.random.choice(WAKE_WORD_CONFIRMATIONS))
+        else:
+            print("Listening for your next message...")
+
         with sd.InputStream(
             device=MIC,
             samplerate=RATE,
@@ -89,11 +103,14 @@ def listen():
         ) as stream:
             command_audio = _record_command(stream)
         if command_audio is None:
-            print("No command heard; waiting for the wake word again.")
+            convo = False
+            print("Conversation timed out. Waiting for the wake word again.")
             continue
 
         command = _transcribe(command_audio)
         if command:
             print(f"Transcribed: {command}")
+            if command.lower().strip(" .,!?:;") in CONVERSATION_END_PHRASES:
+                convo = False
             return command
         print("I didn't catch that; waiting for the wake word again.")
