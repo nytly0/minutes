@@ -1,0 +1,9 @@
+faster-whisper
+google-genai
+numpy
+openai
+openwakeword
+pandas
+python-dotenv
+sounddevice
+piper-tts
