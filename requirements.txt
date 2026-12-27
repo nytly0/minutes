@@ -1,9 +1,7 @@
-faster-whisper
 google-genai
 numpy
-openai
+onnxruntime
+opencv-python
 openwakeword
 pandas
-python-dotenv
 sounddevice
-piper-tts
