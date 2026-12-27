@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 memory.csv
+alarms.json
 thingsiran.txt
 *.wav
 *.mp3
