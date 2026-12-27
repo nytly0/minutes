@@ -19,6 +19,7 @@ from openwakeword.model import Model
 from alarms import alarm_clock, cancel_alarm_announcements
 from memory import memory_context
 from tools import TOOL_DECLARATIONS, handle_tool_call
+from search import search
 
 MODEL = "gemini-3.1-flash-live-preview"
 IDLE_SECONDS = 10  # close the session after this much quiet
@@ -92,9 +93,7 @@ async def talk(client, speaker):
                     if msg.tool_call:
                         replies = []
                         for call in msg.tool_call.function_calls:
-                            result = await handle_tool_call(
-                                call.name, call.args
-                            )
+                            result = await handle_tool_call(call.name, call.args)
                             replies.append(
                                 types.FunctionResponse(
                                     id=call.id,

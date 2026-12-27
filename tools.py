@@ -1,5 +1,6 @@
 from alarms import reset_alarms, set_alarm
 from memory import remember
+from search import search
 
 TOOL_DECLARATIONS = [
     {
@@ -32,6 +33,15 @@ TOOL_DECLARATIONS = [
                 "name": "reset",
                 "description": "Stop the active alarm and cancel all scheduled alarms.",
                 "parameters": {"type": "OBJECT", "properties": {}},
+            },
+            {
+                "name": "search",
+                "description": "Search a topic using the internet and the search engine DuckDuckGo",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {"topic": {"type": "STRING"}},
+                    "required": ["topic"],
+                },
             },
         ]
     }
@@ -69,5 +79,13 @@ async def handle_tool_call(name, args):
             return {"error": str(error)}
         print("[alarms reset]")
         return {"result": "All alarms reset."}
+    if name == "search":
+        text = args.get("topic")
+        try:
+            output = search(text)
+        except (ValueError, OSError) as e:
+            return {"error": str(e)}
+        print("searching..")
+        return {"result": f"{output}"}
 
     return {"error": f"Unknown tool: {name}"}
