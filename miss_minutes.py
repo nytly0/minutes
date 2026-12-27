@@ -59,7 +59,7 @@ async def talk(client, speaker):
         + memory_context(),
     }
     async with client.aio.live.connect(model=MODEL, config=config) as session:
-        state = {"speaking": False, "last": time.monotonic()}
+        state = {"speaking": False, "last": time.monotonic(), "output_started": False}
 
         async def send():
             while True:
@@ -112,11 +112,10 @@ async def talk(client, speaker):
                             "[boi(you)]", content.input_transcription.text, flush=True
                         )
                     if content.output_transcription:
-                        print(
-                            "[miss_minutes]",
-                            content.output_transcription.text,
-                            flush=True,
-                        )
+                        if not state["output_started"]:
+                            print("[miss_minutes] ", end="", flush=True)
+                            state["output_started"] = True
+                        print(content.output_transcription.text, end="", flush=True)
                     if content.model_turn:
                         for part in content.model_turn.parts:
                             if part.inline_data:
@@ -125,6 +124,9 @@ async def talk(client, speaker):
                                     speaker.write, part.inline_data.data
                                 )
                     if content.turn_complete:
+                        if state["output_started"]:
+                            print()
+                            state["output_started"] = False
                         await asyncio.sleep(0.5)  # let the speaker finish
                         flush()
                         state["speaking"] = False
@@ -174,14 +176,17 @@ async def main():
         dtype="int16",
         blocksize=1280,
         callback=on_audio,
-        device=1,
+        device=2,
     ), sd.RawOutputStream(samplerate=24000, channels=1, dtype="int16") as speaker:
         clock_task = asyncio.create_task(alarm_clock(client, speaker, MODEL, CONFIG))
         try:
             while True:
                 print('Say "Minutes"')
                 while True:
-                    chunk = await asyncio.to_thread(mic.get)
+                    try:
+                        chunk = await asyncio.to_thread(mic.get, True, 0.5)
+                    except queue.Empty:
+                        continue
                     frame = np.frombuffer(chunk, dtype=np.int16)
                     if max(wake.predict(frame).values()) > THRESHOLD:
                         break
@@ -204,4 +209,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\nKeyboardInterrupt Detected")

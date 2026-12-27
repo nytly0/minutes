@@ -1,5 +1,6 @@
 from alarms import reset_alarms, set_alarm
 from memory import remember
+from music import pause_music, play_music, resume_music, stop_music
 from search import search
 
 TOOL_DECLARATIONS = [
@@ -43,6 +44,36 @@ TOOL_DECLARATIONS = [
                     "required": ["topic"],
                 },
             },
+            {
+                "name": "play_music",
+                "description": "Search for a song and play it through the Raspberry Pi speaker.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "song": {
+                            "type": "STRING",
+                            "description": "The name of the song to play.",
+                        },
+                        "artist": {
+                            "type": "STRING",
+                            "description": "The artist who performed the song.",
+                        },
+                    },
+                    "required": ["song"],
+                },
+            },
+            {
+                "name": "pause_music",
+                "description": "Pause the music that is currently playing",
+            },
+            {
+                "name": "resume_music",
+                "description": "Resume music that was paused",
+            },
+            {
+                "name": "stop_music",
+                "description": "Stop the music completely",
+            },
         ]
     }
 ]
@@ -79,13 +110,34 @@ async def handle_tool_call(name, args):
             return {"error": str(error)}
         print("[alarms reset]")
         return {"result": "All alarms reset."}
-    if name == "search":
-        text = args.get("topic")
+    if name == "play_music":
+        song = args.get("song")
+        artist = args.get("artist", "")
+
         try:
-            output = search(text)
+            output = play_music(f"{song} by {artist} original")
         except (ValueError, OSError) as e:
             return {"error": str(e)}
-        print("searching..")
-        return {"result": f"{output}"}
+
+        print(f"Playing {song}...by {artist}")
+        return {"result": output}
+    if name == "search":
+        topic = args.get("topic", "")
+
+        try:
+            output = search(topic)
+        except Exception as e:
+            return {"error": str(e)}
+
+        print(f"Searching {topic}...")
+        return {"result": output}
+    if name == "pause_music":
+        return {"result": pause_music()}
+
+    if name == "resume_music":
+        return {"result": resume_music()}
+
+    if name == "stop_music":
+        return {"result": stop_music()}
 
     return {"error": f"Unknown tool: {name}"}
